@@ -1,49 +1,68 @@
-import CryptoJS from 'crypto-js';
+import HmacSHA1 from 'crypto-js/hmac-sha1';
+import Base64 from 'crypto-js/enc-base64';
 
-export const acrOptions = {
-  host: import.meta.env.VITE_ACR_HOST,
-  endpoint: '/v1/identify',
-  signature_version: '1',
-  data_type: 'audio',
-  secure: true,
-  access_key: import.meta.env.VITE_ACR_ACCESS_KEY,
-  access_secret: import.meta.env.VITE_ACR_ACCESS_SECRET,
-};
+const HOST = import.meta.env.VITE_ACR_HOST;
+const ACCESS_KEY = import.meta.env.VITE_ACR_ACCESS_KEY;
+const ACCESS_SECRET = import.meta.env.VITE_ACR_ACCESS_SECRET;
+const ENDPOINT = '/v1/identify';
+const MAX_RESULTS = 3;
+// Abaixo disso o ACRCloud costuma estar chutando. Gravações de verdade ficam perto de 100.
+const MIN_MUSIC_SCORE = 70;
 
-function buildStringToSign(method, uri, accessKey, dataType, signatureVersion, timestamp) {
-  return [method, uri, accessKey, dataType, signatureVersion, timestamp].join('\n');
+const SUCCESS = 0;
+const NO_RESULT = 1001;
+
+function toSong(item, source) {
+  return {
+    title: item.title,
+    artist: (item.artists ?? []).map((artist) => artist.name).join(', '),
+    score: Number(item.score) || 0,
+    source,
+  };
 }
 
-function sign(stringToSign, accessSecret) {
-  return CryptoJS.HmacSHA1(stringToSign, accessSecret).toString(CryptoJS.enc.Base64);
+// Lê os dois tipos de resposta: "music" (gravação tocando) e "humming" (alguém cantarolando).
+export function parseResult(result) {
+  const code = result?.status?.code;
+  if (code === NO_RESULT) return [];
+  if (code !== SUCCESS) throw new Error(`ACRCloud ${code}: ${result?.status?.msg}`);
+
+  const byScore = (a, b) => b.score - a.score;
+  const music = (result.metadata?.music ?? [])
+    .map((item) => toSong(item, 'music'))
+    .filter((song) => song.score >= MIN_MUSIC_SCORE)
+    .sort(byScore);
+  const humming = (result.metadata?.humming ?? []).map((item) => toSong(item, 'humming')).sort(byScore);
+
+  const seen = new Set();
+  return [...music, ...humming]
+    .filter((song) => {
+      const key = `${song.title}|${song.artist}`.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, MAX_RESULTS);
 }
 
-// Envia o áudio gravado ao ACRCloud. callback(erro, resultado)
-export function identify(sample, options, shouldSend, callback) {
-  const timestamp = Math.floor(new Date().getTime() / 1000);
-  const stringToSign = buildStringToSign(
-    'POST',
-    options.endpoint,
-    options.access_key,
-    options.data_type,
-    options.signature_version,
-    timestamp
-  );
-  const signature = sign(stringToSign, options.access_secret);
+export async function identifyMelody(sample) {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const stringToSign = ['POST', ENDPOINT, ACCESS_KEY, 'audio', '1', timestamp].join('\n');
 
   const form = new FormData();
   form.append('sample', sample);
-  form.append('access_key', options.access_key);
-  form.append('data_type', options.data_type);
-  form.append('signature_version', options.signature_version);
-  form.append('signature', signature);
+  form.append('access_key', ACCESS_KEY);
+  form.append('data_type', 'audio');
+  form.append('signature_version', '1');
+  form.append('signature', Base64.stringify(HmacSHA1(stringToSign, ACCESS_SECRET)));
   form.append('sample_bytes', sample.size);
   form.append('timestamp', timestamp);
 
-  if (shouldSend) {
-    fetch('https://' + options.host + options.endpoint, { method: 'POST', body: form })
-      .then((response) => response.json())
-      .then((result) => callback(null, result))
-      .catch((error) => callback(error, null));
-  }
+  const response = await fetch(`https://${HOST}${ENDPOINT}`, {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`ACRCloud HTTP ${response.status}`);
+  return parseResult(await response.json());
 }

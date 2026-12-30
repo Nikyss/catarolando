@@ -1,34 +1,48 @@
-import { forwardRef } from 'react';
-
-const Results = forwardRef(({ hasResults }, ref) => (
-  <div className="results-content" id="results" ref={ref}>
-    {hasResults ? (
-      <div className="results-content" id="results" style={{ display: 'none' }} ref={ref}></div>
-    ) : (
-      <div className="no-results">
-        <div className="no-results-text">
-          <div>
-            <h2>Você ainda não Cantarolou</h2>
-            <p>Faça o cantarolo das músicas. É quase como magia, mas sem varinha!</p>
-          </div>
-        </div>
-        <div className="content-skeleton">
-          <div className="skeleton shimmer int-img"></div>
+function EmptyResults() {
+  return (
+    <div className="no-results">
+      {[0, 1].map((row) => (
+        <div className="content-skeleton" key={row} aria-hidden="true">
+          <div className="skeleton int-img" />
           <div className="about-skeleton">
-            <div className="skeleton shimmer int-title"></div>
-            <div className="skeleton shimmer int-subtitle"></div>
+            <div className="skeleton int-title" />
+            <div className="skeleton int-subtitle" />
           </div>
         </div>
-        <div className="content-skeleton">
-          <div className="skeleton-two shimmer int-img"></div>
-          <div className="about-skeleton">
-            <div className="skeleton shimmer int-title"></div>
-            <div className="skeleton shimmer int-subtitle"></div>
-          </div>
-        </div>
+      ))}
+      <div className="no-results-text">
+        <h2>Você ainda não Cantarolou</h2>
+        <p>Cantarole uma música. É quase como magia, mas sem varinha!</p>
       </div>
-    )}
-  </div>
-));
+    </div>
+  );
+}
 
-export default Results;
+export default function Results({ songs, onClear }) {
+  if (!songs.length) return <EmptyResults />;
+
+  return (
+    <>
+      <ul className="results-content">
+        {songs.map((song) => (
+          <li className="song-result" key={song.url}>
+            <a className="song-link" href={song.url} target="_blank" rel="noreferrer">
+              {song.thumbnail ? (
+                <img className="album-image" src={song.thumbnail} alt="" />
+              ) : (
+                <span className="album-image" />
+              )}
+              <span className="song-info">
+                <span className="song-title">{song.title}</span>
+                <span className="song-artists">{song.artist}</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="clear-button" onClick={onClear}>
+        Limpar lista
+      </button>
+    </>
+  );
+}

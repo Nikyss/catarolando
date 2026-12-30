@@ -1,15 +1,30 @@
-import { forwardRef } from 'react';
+import { BAR_COUNT } from '../hooks/useSongFinder.js';
 
-const RecordButton = forwardRef((props, ref) => (
-  <div className="record-button" id="start-record-btn" alt="Botão para inicar a cantarolar" ref={ref}>
-    <div className="wave">
-      <div className="box box1"></div>
-      <div className="box box2"></div>
-      <div className="box box3"></div>
-      <div className="box box4"></div>
-      <div className="box box5"></div>
-    </div>
-  </div>
-));
+const MIN_HEIGHT = 13;
+const MAX_HEIGHT = 50;
+const IDLE_LEVELS = [0.5, 0.1, 0.75, 0.35, 0.4];
 
-export default RecordButton;
+export default function RecordButton({ status, levels, onClick }) {
+  const listening = status === 'listening';
+  const heights = levels ?? IDLE_LEVELS;
+
+  return (
+    <button
+      type="button"
+      className={`record-button ${status}`}
+      aria-label={listening ? 'Parar e procurar a música' : 'Começar a cantarolar'}
+      disabled={status === 'starting' || status === 'searching'}
+      onClick={onClick}
+    >
+      <span className="wave">
+        {Array.from({ length: BAR_COUNT }, (_, index) => (
+          <span
+            key={index}
+            className="box"
+            style={{ height: MIN_HEIGHT + heights[index] * (MAX_HEIGHT - MIN_HEIGHT) }}
+          />
+        ))}
+      </span>
+    </button>
+  );
+}

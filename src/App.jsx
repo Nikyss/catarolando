@@ -1,63 +1,76 @@
-import { useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
+import '@fontsource/poppins/latin-400.css';
+import '@fontsource/poppins/latin-600.css';
+import '@fontsource/poppins/latin-700.css';
 import './App.css';
-import '@fortawesome/fontawesome-free/css/all.min.css';
-import RecordingIndicator from './components/RecordingIndicator.jsx';
 import RecordButton from './components/RecordButton.jsx';
 import Results from './components/Results.jsx';
-import useRecorder from './hooks/useRecorder.js';
+import useSongFinder from './hooks/useSongFinder.js';
+import { load, save } from './utils/storage.js';
+
+const LANGUAGES = [
+  ['pt-BR', 'Português'],
+  ['en-US', 'Inglês'],
+  ['es-ES', 'Espanhol'],
+];
 
 export default function App() {
-  const startRecordBtnRef = useRef(null);
-  const recordingIndicatorRef = useRef(null);
-  const resultsDivRef = useRef(null);
-  const notifiMessageRef = useRef(null);
   const [showResults, setShowResults] = useState(false);
-  const [hasResults, setHasResults] = useState(false);
-  const [searchCount, setSearchCount] = useState(0);
-
-  useRecorder({
-    startRecordBtnRef,
-    recordingIndicatorRef,
-    resultsDivRef,
-    notifiMessageRef,
-    setHasResults,
-    setSearchCount,
+  const [language, setLanguage] = useState(() => load('language', 'pt-BR'));
+  const openResults = useCallback(() => setShowResults(true), []);
+  const { status, busy, message, hint, levels, songs, toggle, clearSongs } = useSongFinder({
+    language,
+    onFound: openResults,
   });
 
-  const toggleResults = () => {
-    setShowResults(!showResults);
+  const changeLanguage = (event) => {
+    setLanguage(event.target.value);
+    save('language', event.target.value);
   };
 
   return (
-    <main>
-      <div className="App">
-        <div className="content-body">
-          <div className="content-button">
-            <RecordButton ref={startRecordBtnRef} />
-            <div className="title-notifi" id="notifi-message" ref={notifiMessageRef}></div>
+    <main className="App">
+      <div className="content-body">
+        <RecordButton status={status} levels={levels} onClick={toggle} />
+        <div className="content-text">
+          <div aria-live="polite">
+            <h1 className="title">{message}</h1>
+            <p className="sub-title">{hint}</p>
           </div>
-          <div className="content-text">
-            <RecordingIndicator ref={recordingIndicatorRef} />
-            <div className="sub-title">Clique botão e cantarole a música para descobrimos!</div>
-          </div>
-        </div>
-        <div className="content-footer">
-          <div className="content-arrow" onClick={toggleResults}>
-            <span className={`arrow ${showResults ? 'up' : 'down'}`}>▼</span>
-            <span className="pag1">
-              Cantaroladas
-              <div className="notification-bubble">{searchCount}</div>
-            </span>
-          </div>
-          <div className="content-arrow-about">
-            <span className="pag2">Youtube</span>
-            <i className="fab fa-youtube" style={{ fontSize: '16px' }}></i>
-          </div>
-        </div>
-        <div className={`results-section ${showResults ? 'visible' : 'hidden'}`}>
-          <Results ref={resultsDivRef} hasResults={hasResults} />
+          <label className="language">
+            Vou cantar em
+            <select value={language} onChange={changeLanguage} disabled={busy}>
+              {LANGUAGES.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </div>
+      <button
+        type="button"
+        className="content-footer"
+        aria-expanded={showResults}
+        onClick={() => setShowResults(!showResults)}
+      >
+        <span className={`arrow ${showResults ? 'up' : 'down'}`}>▼</span>
+        <span className="pag1">Cantaroladas</span>
+        <span className="notification-bubble">{songs.length}</span>
+        <span className="pag2">
+          Youtube
+          <svg viewBox="0 0 24 17" width="20" height="14" aria-hidden="true">
+            <rect width="24" height="17" rx="4.5" fill="currentColor" />
+            <path d="M9.6 4.9v7.2l6.2-3.6z" fill="#fff" />
+          </svg>
+        </span>
+      </button>
+      {showResults && (
+        <section className="results-section">
+          <Results songs={songs} onClear={clearSongs} />
+        </section>
+      )}
     </main>
   );
 }

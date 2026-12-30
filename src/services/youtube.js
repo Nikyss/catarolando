@@ -1,34 +1,35 @@
 const API_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
+const MUSIC_CATEGORY = '10';
 
-export const searchVideo = async (query) => {
-  const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&q=${encodeURIComponent(query)}&key=${API_KEY}`;
-  const data = await (await fetch(url)).json();
+// A API devolve os títulos com entidades HTML (&amp;, &quot;...).
+function decodeEntities(text) {
+  return new DOMParser().parseFromString(text, 'text/html').documentElement.textContent;
+}
 
-  if (data.items && data.items.length > 0) {
-    const video = data.items[0];
-    return {
-      thumbnail:
-        video.snippet.thumbnails.maxres?.url ||
-        video.snippet.thumbnails.standard?.url ||
-        video.snippet.thumbnails.high?.url ||
-        video.snippet.thumbnails.medium?.url ||
-        video.snippet.thumbnails.default.url,
-      channelTitle: video.snippet.channelTitle,
-      channelId: video.snippet.channelId,
-    };
-  }
-  return { thumbnail: 'default-thumbnail-url.jpg', channelTitle: 'Unknown', channelId: '' };
-};
+export function youtubeSearchUrl(query) {
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+}
 
-export const getChannel = async (channelId) => {
-  const url = `https://www.googleapis.com/youtube/v3/channels?part=snippet&id=${channelId}&key=${API_KEY}`;
-  const data = await (await fetch(url)).json();
+// Cada chamada gasta a cota diária do YouTube, então peça só o necessário.
+export async function searchVideos(query, maxResults) {
+  const params = new URLSearchParams({
+    part: 'snippet',
+    type: 'video',
+    videoCategoryId: MUSIC_CATEGORY,
+    maxResults: String(maxResults),
+    q: query,
+    key: API_KEY,
+  });
+  const response = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`, {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error(`YouTube HTTP ${response.status}`);
 
-  if (data.items && data.items.length > 0) {
-    return {
-      channelImage:
-        data.items[0].snippet.thumbnails.high?.url || data.items[0].snippet.thumbnails.default.url,
-    };
-  }
-  return { channelImage: 'default-channel-image-url.jpg' };
-};
+  const data = await response.json();
+  return (data.items ?? []).map(({ id, snippet }) => ({
+    title: decodeEntities(snippet.title),
+    artist: decodeEntities(snippet.channelTitle),
+    thumbnail: snippet.thumbnails.medium?.url ?? snippet.thumbnails.default?.url,
+    url: `https://www.youtube.com/watch?v=${id.videoId}`,
+  }));
+}
