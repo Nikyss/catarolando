@@ -1,3 +1,16 @@
+const VOICE_MIN_HZ = 80;
+const VOICE_MAX_HZ = 1600;
+
+// Divide a faixa da voz entre as barras e usa o pico de cada parte (0 a 1).
+function voiceLevels(data, hzPerBin, barCount) {
+  const edge = (index) =>
+    Math.round((VOICE_MIN_HZ * (VOICE_MAX_HZ / VOICE_MIN_HZ) ** (index / barCount)) / hzPerBin);
+  return Array.from({ length: barCount }, (_, index) => {
+    const band = data.subarray(edge(index), Math.max(edge(index + 1), edge(index) + 1));
+    return Math.max(...band) / 255;
+  });
+}
+
 // Grava o microfone e informa o volume para animar as barras.
 export async function startRecorder(barCount, onLevels) {
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -19,7 +32,7 @@ export async function startRecorder(barCount, onLevels) {
   let frame;
   (function draw() {
     analyser.getByteFrequencyData(data);
-    onLevels(Array.from(data.slice(0, barCount), (value) => value / 255));
+    onLevels(voiceLevels(data, audioContext.sampleRate / analyser.fftSize, barCount));
     frame = requestAnimationFrame(draw);
   })();
 
